@@ -52,6 +52,8 @@ PAYBACK renders each coupon with a button whose `data-testid` follows the patter
 
 For the gift card list, a coupon counts as a match if its partner only sells gift cards (EveryWish, Wunschgutschein, PAYBACK Gutscheine, IKEA Gutscheine), or if its headline, description or visible restriction mentions "Gutschein", "Geschenkkarte" or similar. Voucher codes and texts that exclude gift cards (e.g. "nicht auf Gutscheine") are skipped. General Prämienshop coupons ("auf eine Prämienbestellung") are listed last and marked "Evtl.", because their terms decide whether gift cards qualify.
 
+The list is sorted by estimated value, highest first. The estimate assumes 1 °P = 1 cent and a base rate of 1 °P per €2, so "10FACH" counts as 5 %. Fixed amounts are converted to a percentage if the coupon states a minimum spend; otherwise they follow after the percentage-based coupons. The real base rate differs between partners, so treat the order as a guide.
+
 A `MutationObserver` keeps the counter and the list in sync because the coupon list is rendered dynamically by React.
 
 You can adjust the timing constants at the top of the script:

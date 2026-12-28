@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            Payback Helper
 // @namespace       https://github.com/hannesgao
-// @version         0.4.1
+// @version         0.5.0
 // @description     Aktiviert alle noch nicht aktivierten eCoupons im PAYBACK Coupon-Center mit einem Klick und listet Geschenkkarten-Coupons separat auf
 // @description:en  Activates all not-yet-activated eCoupons in the PAYBACK coupon center with one click and lists gift card coupons separately
 // @author          Hannes Gao
@@ -147,6 +147,33 @@
     return MAYBE_RE.test(texts[0]) ? 'maybe' : null;
   }
 
+  // "2.000" -> 2000, "34,99" -> 34.99
+  const parseNumber = (t) => parseFloat(t.replace(/\.(?=\d{3})/g, '').replace(',', '.'));
+  const firstNumber = (text, re) => {
+    const m = text.match(re);
+    return m ? parseNumber(m[1]) : 0;
+  };
+
+  // Geschätzter Vorteil. Annahmen: 1 °P = 1 Cent, einfache Punkte = 1 °P je 2 € (0,5 %).
+  // Feste Beträge werden nur mit Mindestumsatz ("ab 50 €") in Prozent umgerechnet.
+  function couponValue(c) {
+    const text = `${c.label} ${c.description}`;
+    const percent =
+      firstNumber(text, /(\d[\d.,]*)\s*-?fach/i) * 0.5 + firstNumber(text, /(\d[\d.,]*)\s*%/);
+    const euros =
+      firstNumber(text, /(\d[\d.,]*)\s*(?:extra\s*)?(?:°\s*P|Punkte)/i) / 100 +
+      firstNumber(text, /(\d[\d.,]*)\s*(?:€|Euro)\s*(?:Rabatt|Cashback|sparen)/i);
+    const minimum = firstNumber(text, /\bab\s+(\d[\d.,]*)\s*(?:€|Euro)/i);
+    return minimum ? { percent: percent + (euros / minimum) * 100, euros: 0 } : { percent, euros };
+  }
+
+  // Größter Vorteil zuerst; unsichere Treffer immer am Ende
+  function sortByValue(coupons) {
+    const rated = coupons.map((c) => ({ c, maybe: c.match === 'maybe', ...couponValue(c) }));
+    rated.sort((a, b) => a.maybe - b.maybe || b.percent - a.percent || b.euros - a.euros);
+    return rated.map(({ c }) => c);
+  }
+
   function giftCardCoupons() {
     const byId = new Map(); // die Seite rendert Coupons anfangs teils doppelt
     for (const card of document.querySelectorAll(CARD_SELECTOR)) {
@@ -155,8 +182,7 @@
       const match = giftCardMatch(coupon);
       if (match) byId.set(coupon.id, { ...coupon, match });
     }
-    const all = [...byId.values()];
-    return [...all.filter((c) => c.match === 'sure'), ...all.filter((c) => c.match === 'maybe')];
+    return sortByValue([...byId.values()]);
   }
 
   function el(tag, className, text) {
