@@ -7,6 +7,7 @@ Instead of clicking "Jetzt aktivieren" on dozens of coupons one by one, you get 
 ## Features
 
 - **One-click activation**: a floating button in the bottom-right corner activates every open coupon on the page.
+- **Gift card list**: a collapsible panel lists every coupon related to gift cards ("Geschenkkarten"), both open and activated. Click an entry to jump to that coupon.
 - **Live counter**: the button shows how many coupons are still waiting to be activated and updates as the page re-renders.
 - **Progress display**: shows `n/total` while it runs.
 - **Stop anytime**: click the button again to stop after the current coupon.
@@ -35,6 +36,8 @@ The script includes `@updateURL` and `@downloadURL`, so your userscript manager 
 3. Click it. The script scrolls to and activates each open coupon in turn, showing its progress on the button.
 4. Click the button again at any time to stop.
 
+If the page contains gift card coupons, a **"Geschenkkarten-Coupons (N)"** panel appears above the button. Click its title to collapse or expand it. It starts collapsed on small screens.
+
 When it finishes, the button shows how many coupons were activated and returns to its normal state after a few seconds.
 
 ## How it works
@@ -45,7 +48,9 @@ PAYBACK renders each coupon with a button whose `data-testid` follows the patter
 2. Clicks it and waits until the button disappears, changes state, or leaves its loading state (up to 6 seconds).
 3. Repeats until no open coupons remain or you stop it.
 
-A `MutationObserver` keeps the counter in sync because the coupon list is rendered dynamically by React.
+For the gift card list, the script searches each coupon's headline, description and visible restriction for terms such as "Geschenkkarte", "Geschenkgutschein" or "Gutscheinkarte". Texts that exclude gift cards (e.g. "nicht auf Geschenkkarten") are skipped.
+
+A `MutationObserver` keeps the counter and the list in sync because the coupon list is rendered dynamically by React.
 
 You can adjust the timing constants at the top of the script:
 
@@ -57,6 +62,7 @@ You can adjust the timing constants at the top of the script:
 ## Limitations
 
 - Only supports the German PAYBACK site (`www.payback.de`).
+- The gift card list only covers coupons currently shown on the page, so an active partner filter also applies to it. Terms that appear only in a coupon's detail dialog are not detected.
 - Relies on PAYBACK's current page markup. If PAYBACK changes its coupon center, the script may stop finding coupons until it is updated. Please [open an issue](https://github.com/hannesgao/Payback-Helper-Script/issues) if that happens.
 
 ## Disclaimer
