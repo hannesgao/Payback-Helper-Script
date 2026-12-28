@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            Payback Helper
 // @namespace       https://github.com/hannesgao
-// @version         0.4.0
+// @version         0.4.1
 // @description     Aktiviert alle noch nicht aktivierten eCoupons im PAYBACK Coupon-Center mit einem Klick und listet Geschenkkarten-Coupons separat auf
 // @description:en  Activates all not-yet-activated eCoupons in the PAYBACK coupon center with one click and lists gift card coupons separately
 // @author          Hannes Gao
@@ -159,9 +159,9 @@
     return [...all.filter((c) => c.match === 'sure'), ...all.filter((c) => c.match === 'maybe')];
   }
 
-  function el(tag, style, text) {
+  function el(tag, className, text) {
     const node = document.createElement(tag);
-    Object.assign(node.style, style);
+    if (className) node.className = className;
     if (text) node.textContent = text;
     return node;
   }
@@ -177,42 +177,114 @@
     );
   }
 
+  // Eigenes Stylesheet im Shadow DOM: Seite und Panel beeinflussen sich nicht gegenseitig
+  const PANEL_CSS = `
+    :host {
+      position: fixed; right: 20px; bottom: 76px; z-index: 2147483647;
+      width: 344px; max-width: calc(100vw - 40px);
+      font: 13px/1.35 system-ui, sans-serif; color: #1f2733;
+    }
+    * { box-sizing: border-box; }
+    details {
+      background: #fff; border-radius: 16px; overflow: hidden;
+      box-shadow: 0 8px 28px rgba(0, 32, 91, .22), 0 0 0 1px rgba(0, 32, 91, .08);
+    }
+    summary {
+      display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 16px;
+      background: #0046aa; color: #fff; font-size: 14px; font-weight: 600;
+      cursor: pointer; list-style: none; user-select: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after {
+      content: ''; width: 8px; height: 8px; margin: 4px 2px 0 auto; flex: none;
+      border: solid #fff; border-width: 2px 0 0 2px; transform: rotate(45deg); transition: transform .15s;
+    }
+    details[open] summary::after { margin-top: -4px; transform: rotate(225deg); }
+    .badge { padding: 1px 8px; border-radius: 10px; background: #fff; color: #0046aa; font-size: 12px; }
+    .badge.maybe { background: rgba(255, 255, 255, .2); color: #fff; font-weight: 500; }
+    .list {
+      max-height: calc(100vh - 140px); padding: 6px;
+      overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none;
+    }
+    .list::-webkit-scrollbar { display: none; }
+    .list.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 36px), transparent); mask-image: linear-gradient(#000 calc(100% - 36px), transparent); }
+    .row {
+      display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 8px 10px;
+      border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+    }
+    .row:hover { background: #eef3fb; }
+    .row:focus-visible, summary:focus-visible { outline: 2px solid #4c8dff; outline-offset: -2px; }
+    .logo {
+      flex: none; display: grid; place-items: center; width: 52px; height: 40px; padding: 4px;
+      border: 1px solid #e4e9f1; border-radius: 8px; background: #fff;
+    }
+    .logo img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+    .info { flex: 1; min-width: 0; }
+    .head { display: flex; align-items: baseline; gap: 6px; }
+    .offer { flex: none; color: #0046aa; font-size: 15px; font-weight: 700; }
+    .partner { min-width: 0; color: #5d6878; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .text, .note { display: block; overflow-wrap: anywhere; }
+    .note { color: #96540a; font-size: 12px; }
+    .side { flex: none; text-align: right; font-size: 11px; color: #5d6878; white-space: nowrap; }
+    .status { display: block; margin-bottom: 2px; font-weight: 600; color: #1b7a2f; }
+    .status.open { color: #a15c00; }
+    .empty { padding: 14px 10px; color: #5d6878; text-align: center; }
+    .compact .row { gap: 10px; padding: 4px 8px; }
+    .compact .logo { width: 42px; height: 30px; padding: 3px; }
+    .compact .offer { font-size: 14px; }
+    .compact .text, .compact .note { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  `;
+
   function giftCardRow(c) {
-    const row = el('button', {
-      display: 'flex', gap: '10px', alignItems: 'center', width: '100%', padding: '10px 14px',
-      background: 'none', border: 'none', borderTop: '1px solid #e3e6ea', color: 'inherit',
-      font: 'inherit', textAlign: 'left', cursor: 'pointer',
-    });
+    const row = el('button', 'row');
     row.type = 'button';
-    row.title = 'Zum Coupon springen';
+    row.title = [c.partner, c.description, c.validity, 'Klick: zum Coupon springen'].filter(Boolean).join('\n');
 
-    const logo = el('img', { width: '56px', height: '28px', objectFit: 'contain', flex: 'none' });
-    logo.alt = '';
-    if (c.logo) logo.src = c.logo;
-    else logo.style.visibility = 'hidden';
-
-    const info = el('span', { flex: '1', minWidth: '0', overflowWrap: 'anywhere' });
-    if (c.partner) info.append(el('span', { display: 'block', fontSize: '12px', fontWeight: '600' }, c.partner));
-    info.append(el('span', { display: 'block', fontWeight: '600', color: '#0046aa' }, c.label));
-    for (const text of [c.description, c.restriction, c.validity]) {
-      if (text) info.append(el('span', { display: 'block', fontSize: '12px' }, text));
+    const logo = el('span', 'logo');
+    if (c.logo) {
+      const img = el('img');
+      img.alt = '';
+      img.src = c.logo;
+      logo.append(img);
     }
 
-    if (c.match === 'maybe') {
-      info.append(el('span', { display: 'block', fontSize: '12px', color: '#a15c00' }, 'Evtl. auch für Gutscheine – Bedingungen prüfen'));
-    }
+    const head = el('span', 'head');
+    head.append(el('span', 'offer', c.label), el('span', 'partner', c.partner));
+    const info = el('span', 'info');
+    info.append(head, el('span', 'text', c.description.replace(/!?\*$/, '')));
+    // "Gültig bis 10.01.2027 | Zusatzinfo"
+    const [date, ...extra] = c.validity.split(' | ');
+    for (const text of [c.restriction, extra.join(' | ')]) if (text) info.append(el('span', 'text', text));
+    if (c.match === 'maybe') info.append(el('span', 'note', 'Evtl. auch für Gutscheine, Bedingungen prüfen'));
 
-    const status = el('span', {
-      flex: 'none', fontSize: '11px', fontWeight: '600', color: c.open ? '#a15c00' : '#1b7a2f',
-    }, c.open ? 'Offen' : '✓ Aktiviert');
+    const side = el('span', 'side');
+    side.append(
+      el('span', c.open ? 'status open' : 'status', c.open ? 'Offen' : '✓ Aktiv'),
+      // Kurzform ohne Jahr, vollständig im Tooltip der Zeile
+      el('span', '', date.replace(/^Gültig\s+/i, '').replace(/(\d{2}\.\d{2}\.)\d{4}/g, '$1'))
+    );
 
-    row.append(logo, info, status);
+    row.append(logo, info, side);
     row.addEventListener('click', () => showCoupon(c.id));
     return row;
   }
 
-  let giftPanel;
+  let giftPanel; // { details, summary, list }
   let giftSignature = '';
+
+  // Weichen Übergang am unteren Rand zeigen, solange noch Einträge folgen
+  function updateFade() {
+    const { list } = giftPanel;
+    list.classList.toggle('more', list.scrollHeight - list.scrollTop - list.clientHeight > 1);
+  }
+
+  // Das Panel nutzt die Fensterhöhe; reicht sie nicht, wird enger gesetzt
+  function fitGiftPanel() {
+    const { list } = giftPanel;
+    list.classList.remove('compact');
+    if (list.scrollHeight > list.clientHeight + 1) list.classList.add('compact');
+    updateFade();
+  }
 
   function updateGiftCards() {
     if (!giftPanel) return;
@@ -221,30 +293,35 @@
     if (signature === giftSignature) return;
     giftSignature = signature;
     const maybe = coupons.filter((c) => c.match === 'maybe').length;
-    giftPanel.querySelector('summary').textContent =
-      `Geschenkkarten-Coupons (${coupons.length - maybe}${maybe ? ` + ${maybe} evtl.` : ''})`;
-    giftPanel.lastElementChild.replaceChildren(
-      ...(coupons.length
-        ? coupons.map(giftCardRow)
-        : [el('div', { padding: '10px 14px', borderTop: '1px solid #e3e6ea' }, 'Keine Geschenkkarten-Coupons gefunden')])
+    giftPanel.summary.replaceChildren(
+      el('span', '', 'Geschenkkarten-Coupons'),
+      el('span', 'badge', String(coupons.length - maybe)),
+      ...(maybe ? [el('span', 'badge maybe', `+${maybe} evtl.`)] : [])
     );
+    giftPanel.list.replaceChildren(
+      ...(coupons.length ? coupons.map(giftCardRow) : [el('div', 'empty', 'Keine Geschenkkarten-Coupons gefunden')])
+    );
+    fitGiftPanel();
   }
 
   function addGiftCardPanel() {
     if (document.getElementById('pb-gift-cards')) return;
-    giftPanel = el('details', {
-      position: 'fixed', right: '20px', bottom: '76px', zIndex: 2147483647,
-      width: '340px', maxWidth: 'calc(100vw - 40px)', background: '#fff', color: '#1c1c1c',
-      borderRadius: '12px', overflow: 'hidden', font: '14px/1.35 system-ui, sans-serif',
-      boxShadow: '0 4px 16px rgba(0,0,0,.3)',
-    });
-    giftPanel.id = 'pb-gift-cards';
-    giftPanel.open = window.innerWidth >= 900; // auf kleinen Displays eingeklappt starten
-    giftPanel.append(
-      el('summary', { padding: '12px 14px', fontWeight: '600', cursor: 'pointer' }),
-      el('div', { maxHeight: '50vh', overflowY: 'auto', overscrollBehavior: 'contain' })
-    );
-    document.body.appendChild(giftPanel);
+    const host = el('div');
+    host.id = 'pb-gift-cards';
+    const root = host.attachShadow({ mode: 'open' });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(PANEL_CSS);
+    root.adoptedStyleSheets = [sheet];
+
+    giftPanel = { details: el('details'), summary: el('summary'), list: el('div', 'list') };
+    giftPanel.details.open = window.innerWidth >= 900; // auf kleinen Displays eingeklappt starten
+    giftPanel.details.append(giftPanel.summary, giftPanel.list);
+    root.append(giftPanel.details);
+    document.body.appendChild(host);
+
+    giftPanel.details.addEventListener('toggle', fitGiftPanel);
+    giftPanel.list.addEventListener('scroll', updateFade, { passive: true });
+    window.addEventListener('resize', fitGiftPanel);
     updateGiftCards();
   }
 
