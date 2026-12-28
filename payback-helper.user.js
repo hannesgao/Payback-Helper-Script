@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name            Payback Helper
 // @namespace       https://github.com/hannesgao
-// @version         0.2.2
-// @description     Aktiviert alle noch nicht aktivierten eCoupons im PAYBACK Coupon-Center mit einem Klick
-// @description:en  Activates all not-yet-activated eCoupons in the PAYBACK coupon center with one click
+// @version         0.3.0
+// @description     Aktiviert alle noch nicht aktivierten eCoupons im PAYBACK Coupon-Center mit einem Klick und listet Geschenkkarten-Coupons separat auf
+// @description:en  Activates all not-yet-activated eCoupons in the PAYBACK coupon center with one click and lists gift card coupons separately
 // @author          Hannes Gao
 // @license         MIT
 // @homepageURL     https://github.com/hannesgao/Payback-Helper-Script
@@ -84,7 +84,129 @@
   function updateLabel() {
     if (!ui || running) return;
     const n = document.querySelectorAll(SELECTOR).length;
-    ui.textContent = n ? `Alle ${n} Coupons aktivieren` : 'Alle Coupons aktivieren';
+    const label = n ? `Alle ${n} Coupons aktivieren` : 'Alle Coupons aktivieren';
+    // Nur bei Änderung schreiben, sonst löst der MutationObserver sich selbst aus
+    if (ui.textContent !== label) ui.textContent = label;
+  }
+
+  // --- Geschenkkarten-Liste -------------------------------------------------
+
+  const CARD_SELECTOR = '[data-testid^="coupon-"][coupon-id^="coupon-"]';
+  const GIFT_CARD = '(?:geschenk[-\\s]?(?:karte|gutschein)|gutscheinkarte|gift\\s?-?card)';
+  const GIFT_CARD_RE = new RegExp(GIFT_CARD, 'i');
+  // "nicht auf Geschenkkarten", "Geschenkkarten ausgenommen" usw. sind keine Treffer
+  const EXCLUDED_RE = new RegExp(
+    `(?:\\bnicht\\b|\\bkeine?n?\\b|\\bohne\\b|\\baußer\\b|\\bausgenommen\\b|\\bausgeschlossen\\b)[^.!;:]*${GIFT_CARD}` +
+    `|${GIFT_CARD}\\S*\\s+(?:sind\\s+)?(?:ausgenommen|ausgeschlossen|nicht)`,
+    'i'
+  );
+
+  const cleanText = (el) => (el ? el.textContent.replace(/\u00ad/g, '').replace(/\s+/g, ' ').trim() : '');
+
+  function readCoupon(card) {
+    const id = card.getAttribute('coupon-id').replace(/^coupon-/, '');
+    const part = (name) => card.querySelector(`[data-testid="coupon-${name}-${CSS.escape(id)}"]`);
+    const description = cleanText(part('headline-description'));
+    const headline = part('headline');
+    return {
+      id,
+      label: cleanText(headline && headline.firstElementChild),
+      description,
+      restriction: cleanText(part('frontside-restriction')),
+      validity: cleanText(part('validity')),
+      logo: part('partner-logo')?.querySelector('img')?.getAttribute('src') || '',
+      open: !!card.querySelector(SELECTOR),
+    };
+  }
+
+  const isGiftCardCoupon = (c) =>
+    [`${c.label} ${c.description}`, c.restriction].some((t) => GIFT_CARD_RE.test(t) && !EXCLUDED_RE.test(t));
+
+  function giftCardCoupons() {
+    const byId = new Map(); // die Seite rendert Coupons anfangs teils doppelt
+    for (const card of document.querySelectorAll(CARD_SELECTOR)) {
+      const coupon = readCoupon(card);
+      if (!byId.has(coupon.id) && isGiftCardCoupon(coupon)) byId.set(coupon.id, coupon);
+    }
+    return [...byId.values()];
+  }
+
+  function el(tag, style, text) {
+    const node = document.createElement(tag);
+    Object.assign(node.style, style);
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function showCoupon(id) {
+    const card = [...document.querySelectorAll(`[coupon-id="coupon-${CSS.escape(id)}"]`)]
+      .find((c) => c.getClientRects().length);
+    if (!card) return;
+    card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    card.animate(
+      [{ boxShadow: '0 0 0 4px #ffb300' }, { boxShadow: '0 0 0 4px #ffb300', offset: 0.8 }, { boxShadow: '0 0 0 4px transparent' }],
+      { duration: 2500 }
+    );
+  }
+
+  function giftCardRow(c) {
+    const row = el('button', {
+      display: 'flex', gap: '10px', alignItems: 'center', width: '100%', padding: '10px 14px',
+      background: 'none', border: 'none', borderTop: '1px solid #e3e6ea', color: 'inherit',
+      font: 'inherit', textAlign: 'left', cursor: 'pointer',
+    });
+    row.type = 'button';
+    row.title = 'Zum Coupon springen';
+
+    const logo = el('img', { width: '56px', height: '28px', objectFit: 'contain', flex: 'none' });
+    logo.alt = '';
+    if (c.logo) logo.src = c.logo;
+    else logo.style.visibility = 'hidden';
+
+    const info = el('span', { flex: '1', minWidth: '0', overflowWrap: 'anywhere' });
+    info.append(el('span', { display: 'block', fontWeight: '600', color: '#0046aa' }, c.label));
+    for (const text of [c.description, c.restriction, c.validity]) {
+      if (text) info.append(el('span', { display: 'block', fontSize: '12px' }, text));
+    }
+
+    const status = el('span', {
+      flex: 'none', fontSize: '11px', fontWeight: '600', color: c.open ? '#a15c00' : '#1b7a2f',
+    }, c.open ? 'Offen' : '✓ Aktiviert');
+
+    row.append(logo, info, status);
+    row.addEventListener('click', () => showCoupon(c.id));
+    return row;
+  }
+
+  let giftPanel;
+  let giftSignature = '';
+
+  function updateGiftCards() {
+    const coupons = giftCardCoupons();
+    const signature = JSON.stringify(coupons);
+    if (signature === giftSignature) return;
+    giftSignature = signature;
+    giftPanel.hidden = !coupons.length;
+    giftPanel.querySelector('summary').textContent = `Geschenkkarten-Coupons (${coupons.length})`;
+    giftPanel.lastElementChild.replaceChildren(...coupons.map(giftCardRow));
+  }
+
+  function addGiftCardPanel() {
+    giftPanel = el('details', {
+      position: 'fixed', right: '20px', bottom: '76px', zIndex: 2147483647,
+      width: '340px', maxWidth: 'calc(100vw - 40px)', background: '#fff', color: '#1c1c1c',
+      borderRadius: '12px', overflow: 'hidden', font: '14px/1.35 system-ui, sans-serif',
+      boxShadow: '0 4px 16px rgba(0,0,0,.3)',
+    });
+    giftPanel.id = 'pb-gift-cards';
+    giftPanel.hidden = true;
+    giftPanel.open = window.innerWidth >= 900; // auf kleinen Displays eingeklappt starten
+    giftPanel.append(
+      el('summary', { padding: '12px 14px', fontWeight: '600', cursor: 'pointer' }),
+      el('div', { maxHeight: '50vh', overflowY: 'auto', overscrollBehavior: 'contain' })
+    );
+    document.body.appendChild(giftPanel);
+    updateGiftCards();
   }
 
   function addButton() {
@@ -108,12 +230,13 @@
     ui.addEventListener('click', () => activateAll(ui));
     document.body.appendChild(ui);
     updateLabel();
+    addGiftCardPanel();
     // Liste wird per React nachgerendert – Zähler aktuell halten
     let scheduled = false;
     new MutationObserver(() => {
       if (scheduled) return;
       scheduled = true;
-      setTimeout(() => { scheduled = false; updateLabel(); }, 500);
+      setTimeout(() => { scheduled = false; updateLabel(); updateGiftCards(); }, 500);
     }).observe(document.body, { childList: true, subtree: true });
   }
 
