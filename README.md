@@ -8,6 +8,7 @@ Instead of clicking "Jetzt aktivieren" on dozens of coupons one by one, you get 
 
 - **One-click activation**: a floating button in the bottom-right corner activates every open coupon on the page.
 - **Gift card list**: a collapsible panel lists every coupon related to gift cards ("Geschenkkarten"), both open and activated. Click an entry to jump to that coupon.
+- **Back to top**: a round arrow button next to the activation button appears once you scroll down and takes you back to the top of the page.
 - **Live counter**: the button shows how many coupons are still waiting to be activated and updates as the page re-renders.
 - **Progress display**: shows `n/total` while it runs.
 - **Stop anytime**: click the button again to stop after the current coupon.
