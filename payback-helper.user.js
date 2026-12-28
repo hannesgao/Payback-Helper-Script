@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            Payback Helper
 // @namespace       https://github.com/hannesgao
-// @version         0.3.1
+// @version         0.4.0
 // @description     Aktiviert alle noch nicht aktivierten eCoupons im PAYBACK Coupon-Center mit einem Klick und listet Geschenkkarten-Coupons separat auf
 // @description:en  Activates all not-yet-activated eCoupons in the PAYBACK coupon center with one click and lists gift card coupons separately
 // @author          Hannes Gao
@@ -92,7 +92,8 @@
   // --- Geschenkkarten-Liste -------------------------------------------------
 
   const CARD_SELECTOR = '[data-testid^="coupon-"][coupon-id^="coupon-"]';
-  const GIFT_CARD = '(?:geschenk[-\\s]?(?:karte|gutschein)|gutscheinkarte|gift\\s?-?card)';
+  // PAYBACK schreibt meist nur "Gutscheine"; Rabatt-/Gutscheincodes sind nicht gemeint
+  const GIFT_CARD = '(?:geschenk[-\\s]?karte|gutschein(?![-\\s]?code)|gift\\s?-?card)';
   const GIFT_CARD_RE = new RegExp(GIFT_CARD, 'i');
   // "nicht auf Geschenkkarten", "Geschenkkarten ausgenommen" usw. sind keine Treffer
   const EXCLUDED_RE = new RegExp(
@@ -100,6 +101,23 @@
     `|${GIFT_CARD}\\S*\\s+(?:sind\\s+)?(?:ausgenommen|ausgeschlossen|nicht)`,
     'i'
   );
+
+  // Partner, die ausschließlich Gutscheine verkaufen (EveryWish, Wunschgutschein, PAYBACK/IKEA Gutscheine)
+  const GIFT_CARD_PARTNER_RE = /everywish|gutschein/i;
+  // Allgemeine Prämienshop-Coupons gelten evtl. auch für Gutscheine
+  const MAYBE_RE = /prämienbestellung/i;
+
+  // Der Partnername steht nicht im DOM, nur in den React-Props der Karte.
+  // Fehlt er (z. B. nach einem React-Update), greift weiterhin die Textsuche.
+  function partnerName(card) {
+    const key = Object.keys(card).find((k) => k.startsWith('__reactFiber$'));
+    let fiber = key && card[key];
+    for (let i = 0; fiber && i < 15; i++, fiber = fiber.return) {
+      const coupon = fiber.memoizedProps?.coupon;
+      if (coupon) return String(coupon.partnerName || coupon.partnerDisplayName || '');
+    }
+    return '';
+  }
 
   const cleanText = (el) => (el ? el.textContent.replace(/\u00ad/g, '').replace(/\s+/g, ' ').trim() : '');
 
@@ -110,6 +128,7 @@
     const headline = part('headline');
     return {
       id,
+      partner: partnerName(card),
       label: cleanText(headline && headline.firstElementChild),
       description,
       restriction: cleanText(part('frontside-restriction')),
@@ -119,16 +138,25 @@
     };
   }
 
-  const isGiftCardCoupon = (c) =>
-    [`${c.label} ${c.description}`, c.restriction].some((t) => GIFT_CARD_RE.test(t) && !EXCLUDED_RE.test(t));
+  // 'sure' | 'maybe' | null
+  function giftCardMatch(c) {
+    const texts = [`${c.label} ${c.description}`, c.restriction];
+    if (GIFT_CARD_PARTNER_RE.test(c.partner)) return 'sure';
+    if (texts.some((t) => GIFT_CARD_RE.test(t) && !EXCLUDED_RE.test(t))) return 'sure';
+    if (texts.some((t) => EXCLUDED_RE.test(t))) return null;
+    return MAYBE_RE.test(texts[0]) ? 'maybe' : null;
+  }
 
   function giftCardCoupons() {
     const byId = new Map(); // die Seite rendert Coupons anfangs teils doppelt
     for (const card of document.querySelectorAll(CARD_SELECTOR)) {
       const coupon = readCoupon(card);
-      if (!byId.has(coupon.id) && isGiftCardCoupon(coupon)) byId.set(coupon.id, coupon);
+      if (byId.has(coupon.id)) continue;
+      const match = giftCardMatch(coupon);
+      if (match) byId.set(coupon.id, { ...coupon, match });
     }
-    return [...byId.values()];
+    const all = [...byId.values()];
+    return [...all.filter((c) => c.match === 'sure'), ...all.filter((c) => c.match === 'maybe')];
   }
 
   function el(tag, style, text) {
@@ -164,9 +192,14 @@
     else logo.style.visibility = 'hidden';
 
     const info = el('span', { flex: '1', minWidth: '0', overflowWrap: 'anywhere' });
+    if (c.partner) info.append(el('span', { display: 'block', fontSize: '12px', fontWeight: '600' }, c.partner));
     info.append(el('span', { display: 'block', fontWeight: '600', color: '#0046aa' }, c.label));
     for (const text of [c.description, c.restriction, c.validity]) {
       if (text) info.append(el('span', { display: 'block', fontSize: '12px' }, text));
+    }
+
+    if (c.match === 'maybe') {
+      info.append(el('span', { display: 'block', fontSize: '12px', color: '#a15c00' }, 'Evtl. auch für Gutscheine – Bedingungen prüfen'));
     }
 
     const status = el('span', {
@@ -187,7 +220,9 @@
     const signature = JSON.stringify(coupons);
     if (signature === giftSignature) return;
     giftSignature = signature;
-    giftPanel.querySelector('summary').textContent = `Geschenkkarten-Coupons (${coupons.length})`;
+    const maybe = coupons.filter((c) => c.match === 'maybe').length;
+    giftPanel.querySelector('summary').textContent =
+      `Geschenkkarten-Coupons (${coupons.length - maybe}${maybe ? ` + ${maybe} evtl.` : ''})`;
     giftPanel.lastElementChild.replaceChildren(
       ...(coupons.length
         ? coupons.map(giftCardRow)
