@@ -59,7 +59,14 @@ for (const key of ['partners', 'giftCards']) {
 }
 
 const today = new Date().toISOString().slice(0, 10);
-const summary = ['## Summary', '', 'Automatic update of `data/partners.json` from PAYBACK\'s public sitemap.', ''];
+const summary = [
+  '## Summary',
+  '',
+  "Automatic update of `data/partners.json` from PAYBACK's public sitemap.",
+  '',
+  '**Before merging:** review the added partners, then approve the pending CI run below. GitHub holds back CI on pull requests opened by a workflow.',
+  '',
+];
 
 function merge(key, extra = () => ({})) {
   const known = new Map(previous[key].map((e) => [e.slug, e]));
