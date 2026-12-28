@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            Payback Helper
 // @namespace       https://github.com/hannesgao
-// @version         0.5.0
+// @version         0.6.0
 // @description     Aktiviert alle noch nicht aktivierten eCoupons im PAYBACK Coupon-Center mit einem Klick und listet Geschenkkarten-Coupons separat auf
 // @description:en  Activates all not-yet-activated eCoupons in the PAYBACK coupon center with one click and lists gift card coupons separately
 // @author          Hannes Gao
@@ -25,6 +25,8 @@
   const SELECTOR = 'button[data-testid^="coupon-button-"][data-testid$="-not_activated"]';
   const MIN_DELAY_MS = 250;    // Mindestpause zwischen zwei Aktivierungen
   const TIMEOUT_MS = 6000;     // max. Wartezeit auf die Antwort einer Aktivierung
+
+  const TOP_BUTTON_AFTER_PX = 400; // "Nach oben" erst nach dieser Scrollstrecke zeigen
 
   const attempted = new Set();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -61,6 +63,7 @@
       return;
     }
     running = true;
+    updateTopButton();
     const total = pendingCount();
     let done = 0;
 
@@ -76,6 +79,7 @@
 
     const stopped = !running;
     running = false;
+    updateTopButton();
     ui.textContent = stopped ? `Gestoppt nach ${done}` : done ? `✓ ${done} Coupons aktiviert` : 'Keine offenen Coupons';
     setTimeout(updateLabel, 5000);
   }
@@ -374,6 +378,50 @@
     updateLabel();
   }
 
+  let topButton;
+
+  // Während der Aktivierung ausgeblendet: Die Seite scrollt dann selbst, und
+  // der breitere Fortschrittstext braucht den Platz.
+  function updateTopButton() {
+    if (!topButton) return;
+    topButton.style.display = !running && window.scrollY > TOP_BUTTON_AFTER_PX ? 'block' : 'none';
+  }
+
+  function addTopButton() {
+    if (document.getElementById('pb-back-to-top')) return;
+    const top = el('button', '', '↑');
+    top.id = 'pb-back-to-top';
+    top.type = 'button';
+    top.title = 'Nach oben';
+    top.setAttribute('aria-label', 'Nach oben');
+    Object.assign(top.style, {
+      position: 'fixed',
+      // Bündig mit der linken Kante des Panels, neben dem Aktivieren-Button
+      right: 'min(320px, calc(100vw - 64px))',
+      bottom: '20px',
+      zIndex: 2147483647,
+      boxSizing: 'border-box',
+      width: '44px',
+      height: '44px',
+      padding: '0',
+      background: '#fff',
+      color: '#0046aa',
+      border: '1px solid #c9d6ea',
+      borderRadius: '50%',
+      font: '700 20px/1 system-ui, sans-serif',
+      boxShadow: '0 4px 12px rgba(0,0,0,.25)',
+      cursor: 'pointer',
+    });
+    top.addEventListener('click', () => {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' });
+    });
+    window.addEventListener('scroll', updateTopButton, { passive: true });
+    document.body.appendChild(top);
+    topButton = top;
+    updateTopButton();
+  }
+
   function observePage() {
     // Liste wird per React nachgerendert – Zähler aktuell halten
     let scheduled = false;
@@ -388,5 +436,6 @@
   // parallel installierten Skriptversion stammen.
   addButton();
   addGiftCardPanel();
+  addTopButton();
   observePage();
 })();
