@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            Payback Helper
 // @namespace       https://github.com/hannesgao
-// @version         0.3.0
+// @version         0.3.1
 // @description     Aktiviert alle noch nicht aktivierten eCoupons im PAYBACK Coupon-Center mit einem Klick und listet Geschenkkarten-Coupons separat auf
 // @description:en  Activates all not-yet-activated eCoupons in the PAYBACK coupon center with one click and lists gift card coupons separately
 // @author          Hannes Gao
@@ -182,16 +182,21 @@
   let giftSignature = '';
 
   function updateGiftCards() {
+    if (!giftPanel) return;
     const coupons = giftCardCoupons();
     const signature = JSON.stringify(coupons);
     if (signature === giftSignature) return;
     giftSignature = signature;
-    giftPanel.hidden = !coupons.length;
     giftPanel.querySelector('summary').textContent = `Geschenkkarten-Coupons (${coupons.length})`;
-    giftPanel.lastElementChild.replaceChildren(...coupons.map(giftCardRow));
+    giftPanel.lastElementChild.replaceChildren(
+      ...(coupons.length
+        ? coupons.map(giftCardRow)
+        : [el('div', { padding: '10px 14px', borderTop: '1px solid #e3e6ea' }, 'Keine Geschenkkarten-Coupons gefunden')])
+    );
   }
 
   function addGiftCardPanel() {
+    if (document.getElementById('pb-gift-cards')) return;
     giftPanel = el('details', {
       position: 'fixed', right: '20px', bottom: '76px', zIndex: 2147483647,
       width: '340px', maxWidth: 'calc(100vw - 40px)', background: '#fff', color: '#1c1c1c',
@@ -199,7 +204,6 @@
       boxShadow: '0 4px 16px rgba(0,0,0,.3)',
     });
     giftPanel.id = 'pb-gift-cards';
-    giftPanel.hidden = true;
     giftPanel.open = window.innerWidth >= 900; // auf kleinen Displays eingeklappt starten
     giftPanel.append(
       el('summary', { padding: '12px 14px', fontWeight: '600', cursor: 'pointer' }),
@@ -230,7 +234,9 @@
     ui.addEventListener('click', () => activateAll(ui));
     document.body.appendChild(ui);
     updateLabel();
-    addGiftCardPanel();
+  }
+
+  function observePage() {
     // Liste wird per React nachgerendert – Zähler aktuell halten
     let scheduled = false;
     new MutationObserver(() => {
@@ -240,5 +246,9 @@
     }).observe(document.body, { childList: true, subtree: true });
   }
 
+  // Unabhängig voneinander: Der Button kann schon von einer älteren,
+  // parallel installierten Skriptversion stammen.
   addButton();
+  addGiftCardPanel();
+  observePage();
 })();
