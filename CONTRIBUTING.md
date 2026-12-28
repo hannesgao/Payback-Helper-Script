@@ -40,7 +40,7 @@ This project follows [Conventional Commits 1.0.0](https://www.conventionalcommit
 | `chore`    | Repository maintenance that does not fit any type above    |
 | `revert`   | Reverting a previous commit                                |
 
-**Scopes** (optional): `activation`, `ui`, `metadata`, `repo`.
+**Scopes** (optional): `activation`, `ui`, `metadata`, `data`, `repo`.
 
 **Rules**
 
@@ -80,4 +80,5 @@ Avoid changing `@name` or `@namespace`: userscript managers use them to identify
 
 ```sh
 node --check payback-helper.user.js
+node --check scripts/update-partners.mjs
 ```

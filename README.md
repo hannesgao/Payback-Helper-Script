@@ -61,6 +61,12 @@ You can adjust the timing constants at the top of the script:
 | `MIN_DELAY_MS` | `250`   | Minimum pause between two activations (ms)      |
 | `TIMEOUT_MS`   | `6000`  | Maximum wait for a single activation (ms)       |
 
+## Partner list
+
+[`data/partners.json`](data/partners.json) lists PAYBACK's online partners and the gift cards sold in its Prämienshop. A GitHub Action rebuilds it every day from PAYBACK's public sitemap and opens a pull request when something changes. It contains no coupons or user data.
+
+The userscript does not download this file. It helps maintainers spot new gift card partners.
+
 ## Limitations
 
 - Only supports the German PAYBACK site (`www.payback.de`).
