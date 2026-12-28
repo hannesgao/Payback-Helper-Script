@@ -36,7 +36,7 @@ The script includes `@updateURL` and `@downloadURL`, so your userscript manager 
 3. Click it. The script scrolls to and activates each open coupon in turn, showing its progress on the button.
 4. Click the button again at any time to stop.
 
-A **"Geschenkkarten-Coupons (N)"** panel appears above the button, even if there are no matching coupons (N = 0). Click its title to collapse or expand it. It starts collapsed on small screens.
+A **"Geschenkkarten-Coupons (N)"** panel appears above the button, even if there are no matching coupons (N = 0). Click its title to collapse or expand it. The panel adapts to the window height and switches to a compact layout when space is tight. It starts collapsed on small screens.
 
 When it finishes, the button shows how many coupons were activated and returns to its normal state after a few seconds.
 
