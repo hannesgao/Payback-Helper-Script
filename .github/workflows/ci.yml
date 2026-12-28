@@ -5,7 +5,6 @@ on:
     types: [opened, edited, synchronize, reopened]
   push:
     branches: [main]
-  workflow_dispatch: # started by update-partners.yml for its own pull requests
 
 permissions:
   contents: read

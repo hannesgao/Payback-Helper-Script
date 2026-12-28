@@ -33,7 +33,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      actions: write
     env:
       BRANCH: chore/update-partners
       TITLE: 'chore(data): update partner list'
@@ -75,5 +74,3 @@ jobs:
           else
             gh pr comment "$BRANCH" --body-file "$RUNNER_TEMP/summary.md"
           fi
-          # Pushes made with GITHUB_TOKEN do not trigger CI, but main requires it
-          gh workflow run ci.yml --ref "$BRANCH"
