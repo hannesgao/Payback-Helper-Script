@@ -50,7 +50,7 @@ PAYBACK renders each coupon with a button whose `data-testid` follows the patter
 2. Clicks it and waits until the button disappears, changes state, or leaves its loading state (up to 6 seconds).
 3. Repeats until no open coupons remain or you stop it.
 
-For the gift card list, the script searches each coupon's headline, description and visible restriction for terms such as "Geschenkkarte", "Geschenkgutschein" or "Gutscheinkarte". Texts that exclude gift cards (e.g. "nicht auf Geschenkkarten") are skipped.
+For the gift card list, a coupon counts as a match if its partner only sells gift cards (EveryWish, Wunschgutschein, PAYBACK Gutscheine, IKEA Gutscheine), or if its headline, description or visible restriction mentions "Gutschein", "Geschenkkarte" or similar. Voucher codes and texts that exclude gift cards (e.g. "nicht auf Gutscheine") are skipped. General Prämienshop coupons ("auf eine Prämienbestellung") are listed last and marked "Evtl.", because their terms decide whether gift cards qualify.
 
 A `MutationObserver` keeps the counter and the list in sync because the coupon list is rendered dynamically by React.
 
